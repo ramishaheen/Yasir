@@ -1,0 +1,18 @@
+{
+  "name": "yassir-bnpl",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Yassir — Buy Now, Pay Later feature for the Bank al Etihad mobile app",
+  "scripts": {
+    "postinstall": "npm --prefix server install && npm --prefix client install",
+    "setup": "npm --prefix server run setup",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "dev": "concurrently -n api,web -c blue,magenta \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "seed": "npm --prefix server run seed",
+    "build": "npm --prefix client run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

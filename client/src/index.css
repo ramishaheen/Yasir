@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  /* Branded backdrop behind the phone */
+  background: radial-gradient(1200px 800px at 70% -10%, #0c3a44 0%, #08222b 35%, #05161d 70%, #030f17 100%);
+}
+
+/* Hide scrollbars inside the phone for a native feel */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Range slider styled in brand orange */
+input[type='range'].brand-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background: #e7e8ec;
+  outline: none;
+}
+input[type='range'].brand-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: #fa6428;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 8px rgba(250, 100, 40, 0.5);
+  cursor: pointer;
+}
+input[type='range'].brand-range::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 9999px;
+  background: #fa6428;
+  cursor: pointer;
+}

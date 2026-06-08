@@ -1,0 +1,229 @@
+// Yassir BNPL — data model (SQLite via Prisma)
+// Models the credit facility lifecycle for a Buy-Now-Pay-Later product
+// embedded in the Bank al Etihad mobile app.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                         String   @id @default(cuid())
+  name                       String
+  email                      String   @unique
+  phone                      String?
+  passwordHash               String? // scrypt hash (null for the seeded demo/fallback user)
+  monthlySalary              Float // AED transferred to the bank each month
+  salaryConsecutiveMonths    Int // consecutive months salary has been transferred
+  kycUpToDate                Boolean  @default(true)
+  kycStatus                  String   @default("VERIFIED") // PENDING | VERIFIED
+  kycVerifiedAt              DateTime?
+  dateOfBirth                String?
+  address                    String?
+  idNumber                   String? // Emirates ID / national ID
+  existingMonthlyCommitments Float    @default(0) // existing monthly debt obligations (AED)
+  crifScore                  Int? // last queried CRIF credit score
+  otpCode                    String?
+  otpExpiresAt               DateTime?
+  createdAt                  DateTime @default(now())
+
+  consents      CrifConsent[]
+  eligibility   EligibilityCheck[]
+  facilities    CreditFacility[]
+  notifications Notification[]
+}
+
+// Records the customer's explicit consent to query the CRIF credit profile
+// and acceptance of the terms & conditions.
+model CrifConsent {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id])
+  termsVersion String
+  consentText  String
+  consentedAt  DateTime @default(now())
+}
+
+// A single run of the eligibility engine.
+model EligibilityCheck {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id])
+  kycPassed     Boolean
+  salaryPassed  Boolean
+  dbrPassed     Boolean
+  consentGiven  Boolean
+  crifScore     Int
+  dbrRatio      Float
+  decision      String // APPROVED | DECLINED
+  approvedLimit Float
+  criteria      String // JSON array of criterion objects
+  createdAt     DateTime @default(now())
+
+  facility CreditFacility?
+}
+
+// The approved credit line. Expires after INACTIVITY_DAYS if never used.
+model CreditFacility {
+  id                 String           @id @default(cuid())
+  userId             String
+  user               User             @relation(fields: [userId], references: [id])
+  eligibilityCheckId String           @unique
+  eligibilityCheck   EligibilityCheck @relation(fields: [eligibilityCheckId], references: [id])
+  approvedLimit      Float
+  availableLimit     Float
+  status             String // ACTIVE | EXPIRED | CLOSED
+  activatedAt        DateTime         @default(now())
+  expiresAt          DateTime // activatedAt + 30 days (inactivity window)
+  lastActivityAt     DateTime         @default(now())
+
+  // Notification preferences for limit-increase triggers
+  notifyPaymentCommitment Boolean @default(true)
+  notifySalaryIncrease    Boolean @default(true)
+  notifyEarlySettlement   Boolean @default(true)
+
+  transactions Transaction[]
+  limitEvents  LimitChangeEvent[]
+}
+
+// An event that changed (increased) the approved limit.
+model LimitChangeEvent {
+  id         String         @id @default(cuid())
+  facilityId String
+  facility   CreditFacility @relation(fields: [facilityId], references: [id])
+  type       String // PAYMENT_COMMITMENT_REDUCED | SALARY_INCREASE | EARLY_SETTLEMENT
+  oldLimit   Float
+  newLimit   Float
+  reason     String
+  createdAt  DateTime       @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  type      String // APPROVAL | LIMIT_INCREASE | INACTIVITY_WARNING | FACILITY_EXPIRED | TRANSACTION
+  title     String
+  body      String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Vendor {
+  id          String   @id @default(cuid())
+  name        String
+  category    String
+  emoji       String
+  description String
+  active      Boolean  @default(true)
+
+  transactions Transaction[]
+  merchant     Merchant?
+}
+
+// A BNPL purchase against the facility.
+model Transaction {
+  id                 String   @id @default(cuid())
+  facilityId         String
+  facility           CreditFacility @relation(fields: [facilityId], references: [id])
+  vendorId           String
+  vendor             Vendor   @relation(fields: [vendorId], references: [id])
+  reference          String   @unique
+  amount             Float
+  tenorMonths        Int
+  annualRate         Float
+  totalProfit        Float
+  totalPayable       Float
+  monthlyInstallment Float
+  status             String // PENDING | CONFIRMED | CANCELLED
+  paymentMethod      String   @default("SALARY_ACCOUNT") // SALARY_ACCOUNT | DEBIT_CARD
+  cashbackEarned     Float    @default(0)
+  qrPayload          String
+  createdAt          DateTime @default(now())
+  confirmedAt        DateTime?
+
+  installments Installment[]
+}
+
+model Installment {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id])
+  number        Int
+  dueDate       DateTime
+  principal     Float
+  profit        Float
+  amount        Float
+  status        String // DUE | PAID
+}
+
+// ---- Merchant portal ----
+model Merchant {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  sector       String
+  crNumber     String // commercial registration number
+  status       String   @default("ACTIVE") // ACTIVE | PENDING | SUSPENDED
+  vendorId     String   @unique
+  vendor       Vendor   @relation(fields: [vendorId], references: [id])
+  createdAt    DateTime @default(now())
+
+  paymentLinks PaymentLink[]
+  settlements  Settlement[]
+}
+
+model PaymentLink {
+  id             String   @id @default(cuid())
+  merchantId     String
+  merchant       Merchant @relation(fields: [merchantId], references: [id])
+  customerName   String
+  customerMobile String
+  productName    String
+  amount         Float
+  plans          String // JSON array of allowed tenors
+  reference      String   @unique
+  status         String   @default("PENDING") // PENDING | PAID | EXPIRED
+  createdAt      DateTime @default(now())
+}
+
+model Settlement {
+  id           String   @id @default(cuid())
+  merchantId   String
+  merchant     Merchant @relation(fields: [merchantId], references: [id])
+  amount       Float
+  scheduledFor DateTime
+  status       String   @default("PENDING") // PENDING | PAID
+  createdAt    DateTime @default(now())
+}
+
+// ---- Admin / operations ----
+model Admin {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+}
+
+model Dispute {
+  id           String   @id @default(cuid())
+  reference    String?
+  customerName String
+  subject      String
+  status       String   @default("OPEN") // OPEN | INVESTIGATING | RESOLVED
+  createdAt    DateTime @default(now())
+}
